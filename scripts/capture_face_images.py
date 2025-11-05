@@ -17,7 +17,6 @@ def auto_capture(name, out_dir, target_count=200, delay=0.4):
             if not ret:
                 break
             faces = detect_faces(frame)
-            # show rectangle for each face
             for d in faces:
                 x,y,w,h = d['box']
                 cv2.rectangle(frame,(max(0,x),max(0,y)),(x+w,y+h),(0,255,0),2)
@@ -25,17 +24,13 @@ def auto_capture(name, out_dir, target_count=200, delay=0.4):
             cv2.putText(frame, f"Saved: {count}/{target_count}", (10,30), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0,255,0),2)
             cv2.imshow("Capture - Press 'q' to quit", frame)
             key = cv2.waitKey(1) & 0xFF
-            # Automatic timed save when a face is present
             if faces and (time.time() - last_saved) > delay:
-                # choose largest face
                 faces_sorted = sorted(faces, key=lambda r: r['box'][2]*r['box'][3], reverse=True)
                 face = faces_sorted[0]
                 crop = crop_face(frame, face['box'], margin=10, target_size=(160,160))
                 if crop is not None:
                     out_path = os.path.join(out_dir, f"{name}_{count:04d}.jpg")
-                    # crop is normalized float array; convert to uint8 BGR for saving
                     save_img = (crop * 255).astype('uint8')
-                    # convert RGB->BGR for cv2.imwrite
                     save_img = cv2.cvtColor(save_img, cv2.COLOR_RGB2BGR)
                     cv2.imwrite(out_path, save_img)
                     count += 1

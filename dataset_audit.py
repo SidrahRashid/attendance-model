@@ -1,11 +1,4 @@
-# dataset_audit.py
-"""
-Dataset audit with auto-search for common train/data folders.
-Usage:
-  - python dataset_audit.py [optional_path]
-  - or set env var DATA_DIR and run python dataset_audit.py
-If none provided, script will search common folder names under cwd.
-"""
+
 from pathlib import Path
 import os, sys, traceback
 try:
@@ -19,14 +12,11 @@ COMMON_CANDIDATES = [
 ]
 
 def get_data_dir():
-    # 1) CLI arg
     if len(sys.argv) > 1:
         return Path(sys.argv[1])
-    # 2) env var
     env = os.environ.get("DATA_DIR")
     if env:
         return Path(env)
-    # 3) auto-search under cwd
     cwd = Path.cwd()
     print(f"[DEBUG] No DATA_DIR provided; auto-searching under cwd={cwd}")
     for cand in COMMON_CANDIDATES:
@@ -34,12 +24,10 @@ def get_data_dir():
         if p.exists() and p.is_dir():
             print(f"[DEBUG] Auto-found candidate: {p}")
             return p
-    # 4) attempt deeper search for folder named 'train' or 'faceid'
     for p in cwd.rglob("*"):
         if p.is_dir() and p.name.lower() in {"train","faceid","data","images","dataset"}:
             print(f"[DEBUG] Auto-found deeper candidate: {p}")
             return p
-    # fallback to default 'train' path
     return cwd / "train"
 
 def is_image_file(p: Path):

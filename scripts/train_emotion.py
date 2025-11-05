@@ -28,9 +28,8 @@ def build_emotion_model(input_shape, n_classes):
     return m
 
 def main(data_dir='data/emotion', epochs=20, batch_size=64, out='models/emotion_model.h5'):
-    # data_dir should contain subfolders like train/<emotion>/ and validation/<emotion>/ or train/ and test/
     train_dir = os.path.join(data_dir, 'train')
-    val_dir = os.path.join(data_dir, 'test')  # some zips use 'test', some 'val'
+    val_dir = os.path.join(data_dir, 'test')
     if not os.path.exists(train_dir):
         raise SystemExit(f"Train dir not found: {train_dir}")
 
@@ -50,7 +49,6 @@ def main(data_dir='data/emotion', epochs=20, batch_size=64, out='models/emotion_
     model.fit(train_gen, epochs=epochs, validation_data=val_gen)
     os.makedirs(os.path.dirname(out), exist_ok=True)
     model.save(out)
-    # Save class order
     class_order = {k: v for k, v in sorted(train_gen.class_indices.items(), key=lambda kv: kv[1])}
     with open('models/emotion_labels.json','w') as f:
         json.dump(class_order, f)

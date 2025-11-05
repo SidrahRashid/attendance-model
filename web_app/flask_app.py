@@ -20,14 +20,13 @@ except Exception:
 
 app = Flask(__name__)
 
-# ---- CONFIG ----
+
 ATTENDANCE_START = (9, 30)   # 9:30 AM
 ATTENDANCE_END = (10, 0)     # 10:00 AM
-TIMEZONE = "Asia/Kolkata"    # adjust if needed
+TIMEZONE = "Asia/Kolkata"    
 
 
 def is_attendance_time():
-    """Check if current time is between allowed attendance window."""
     now = datetime.now()
     start_time = now.replace(hour=ATTENDANCE_START[0], minute=ATTENDANCE_START[1], second=0, microsecond=0)
     end_time = now.replace(hour=ATTENDANCE_END[0], minute=ATTENDANCE_END[1], second=0, microsecond=0)

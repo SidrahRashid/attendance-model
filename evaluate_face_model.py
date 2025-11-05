@@ -1,10 +1,5 @@
 # evaluate_face_model.py
-"""
-Evaluate faceid_model.h5 on a labeled folder-structured dataset.
-Saves misclassified.csv and prints a confusion summary.
-Usage:
-  python evaluate_face_model.py "path/to/data/faceid"
-"""
+
 import sys, os, json
 from pathlib import Path
 import numpy as np
@@ -13,7 +8,6 @@ import cv2
 from collections import defaultdict, Counter
 from datetime import datetime
 
-# -- helper preprocess (same as your running code) --
 def preprocess_face_for_faceid_from_crop(crop_bgr):
     face_rgb = cv2.cvtColor(crop_bgr, cv2.COLOR_BGR2RGB)
     face_resized = cv2.resize(face_rgb, (160,160), interpolation=cv2.INTER_LINEAR)
@@ -23,7 +17,6 @@ def preprocess_face_for_faceid_from_crop(crop_bgr):
 def load_labels(labels_path):
     with open(labels_path, 'r') as f:
         d = json.load(f)
-    # file stores name->idx. We want idx->name and name->idx both
     name_to_idx = {k:int(v) for k,v in d.items()}
     idx_to_name = {int(v):k for k,v in d.items()}
     return name_to_idx, idx_to_name
@@ -72,7 +65,6 @@ def main():
             if img is None:
                 print("[WARN] can't read image:", f)
                 continue
-            # if image is bigger than face crop, we'll center-crop/rescale
             try:
                 X = preprocess_face_for_faceid_from_crop(img)
             except Exception as e:
@@ -102,7 +94,7 @@ def main():
                     'prob': prob
                 })
 
-    # Summary
+    
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
     out_csv = Path(f"misclassified_{ts}.csv")
     import csv

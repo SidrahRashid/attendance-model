@@ -2,8 +2,7 @@
 import csv, os, shutil, sys
 from pathlib import Path
 
-# path to CSV produced by evaluate_face_model.py
-CSV = "misclassified_20251103_134932.csv"   # change if different
+CSV = "misclassified_20251103_134932.csv"  
 OUT_DIR = Path("debug_misclassified")
 if not Path(CSV).exists():
     print("CSV not found:", CSV)

@@ -6,7 +6,7 @@ import cv2
 
 MODEL_PATH = "models/faceid_model.h5"
 LABELS_PATH = "models/faceid_labels.json"
-DATA_DIR = "data/faceid"   # change if different
+DATA_DIR = "data/faceid"   
 SAMPLES_PER_CLASS = 3
 
 def load_labels(path):
@@ -19,7 +19,6 @@ def prep_image_for_model(img_path):
     img = cv2.imread(img_path)
     if img is None:
         return None
-    # assume training used RGB 160x160 normalized 0..1
     try:
         img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
     except:
@@ -65,7 +64,6 @@ def main():
             preds = model.predict(X, verbose=0)[0]
             t3 = topk(preds, inv_label_map, k=3)
             print("  ", os.path.basename(p), "->", t3)
-            # increment count for top1
             top1 = t3[0][0]
             counts[top1] = counts.get(top1, 0) + 1
 

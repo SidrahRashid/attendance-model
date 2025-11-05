@@ -10,13 +10,13 @@ import pandas as pd
 from datetime import datetime, time as dt_time
 from tensorflow.keras.models import load_model
 
-# ensure project root on sys.path (script is inside scripts/)
+
 THIS_FILE = os.path.abspath(__file__)
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(THIS_FILE), '..'))
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
-# Try to import detect_faces; fallback to empty detector if missing
+
 try:
     from utils import detect_faces
 except Exception:
@@ -41,9 +41,9 @@ CONFIRM_REQUIRED = 4
 FRAME_SKIP = 1
 
 # Tracking params
-TRACKER_TTL_FRAMES = 8      # how many frames tracker survives without detection
-IOU_MATCH_THRESH = 0.35    # IoU threshold to match detection->tracker
-SMOOTHING_ALPHA = 0.4      # for exponential smoothing of box center/size
+TRACKER_TTL_FRAMES = 8      
+IOU_MATCH_THRESH = 0.35    
+SMOOTHING_ALPHA = 0.4      
 
 attendance = {}
 pred_buffer = {}
@@ -53,7 +53,7 @@ if not os.path.exists(FACE_MODEL_PATH) or not os.path.exists(FACE_LABELS):
 print("[DEBUG] Loading face model...")
 face_model = load_model(FACE_MODEL_PATH)
 with open(FACE_LABELS, 'r') as f:
-    face_label_map = json.load(f)   # name->index
+    face_label_map = json.load(f)   
 labels = {int(v): k for k, v in face_label_map.items()}
 print(f"[DEBUG] Face labels loaded: {list(face_label_map.keys())[:10]}")
 
@@ -88,7 +88,6 @@ def in_time_window():
     return (t >= WINDOW_START) and (t <= WINDOW_END)
 
 def iou(boxA, boxB):
-    # boxes as (x1,y1,x2,y2)
     xA = max(boxA[0], boxB[0])
     yA = max(boxA[1], boxB[1])
     xB = min(boxA[2], boxB[2])
@@ -152,7 +151,7 @@ def draw_label(img, name, prob, emotion, box):
     pad = 6
     text_w = max(w1, w2)
 
-    # try above, else below
+    
     if y1 - (h1 + (h2 if label2 else 0) + pad*3) >= 0:
         text_y_bottom = y1 - pad
     else:
@@ -208,7 +207,7 @@ def safe_predict_faceid(X):
         print("[WARN] faceid predict failed:", e)
         return None
 
-# replaced/strengthened safe_predict_emotion to handle missing model
+
 def safe_predict_emotion(X):
     if emotion_model is None:
         return None
@@ -219,7 +218,7 @@ def safe_predict_emotion(X):
         print("[WARN] emotion predict failed:", type(e).__name__, e)
         return None
 
-# Load models & labels
+
 if not os.path.exists(FACE_MODEL_PATH) or not os.path.exists(FACE_LABELS):
     raise SystemExit(f"Face model or labels not found. Expected: {FACE_MODEL_PATH} and {FACE_LABELS}")
 
@@ -228,7 +227,6 @@ face_model = load_model(FACE_MODEL_PATH)
 with open(FACE_LABELS, 'r') as f:
     face_label_map = json.load(f)
 labels = {int(v): k for k, v in face_label_map.items()}
-# trackers: name -> {'box': (x1,y1,x2,y2), 'ttl':int, 'smoothed':(cx,cy,w,h), 'last_prob':float, 'emotion':str}
 trackers = {}
 
 def main():
@@ -264,7 +262,6 @@ def main():
                 continue
 
             if frame_count % FRAME_SKIP != 0:
-                # still show previous trackers even on skipped frames
                 for tname, tinfo in list(trackers.items()):
                     box = tinfo['box']
                     prob = tinfo.get('last_prob', 1.0)
@@ -281,7 +278,6 @@ def main():
             detections = detect_faces(frame) or []
             print(f"[DEBUG] detections: {len(detections)} frame:{frame_count}")
 
-            # Build list of detection boxes and store face crops for prediction
             det_items = []
             for d in detections:
                 x,y,w,h = d.get('box', (0,0,0,0))
@@ -310,9 +306,7 @@ def main():
                         best_iou = val
                         best_name = tname
                 if best_iou >= IOU_MATCH_THRESH:
-                    # update matched tracker with smoothed center/size
                     t = trackers[best_name]
-                    # convert to center
                     dcx, dcy, dw, dh = box_to_center(det['box'])
                     if 'smoothed' in t:
                         scx, scy, sw, sh = t['smoothed']
@@ -329,11 +323,8 @@ def main():
                     t['pending_crop'] = det['crop']
                     matched_trackers.add(best_name)
                 else:
-                    # create a temporary unmatched marker — prediction will create new tracker if confident
                     det['unmatched'] = True
 
-            # Predict for trackers that have pending_crop (detections matched) and for unmatched detections
-            # First handle existing trackers with pending crops
             for tname in list(trackers.keys()):
                 t = trackers[tname]
                 if 'pending_crop' in t:
@@ -354,7 +345,7 @@ def main():
                     prob = float(preds[idx])
                     name_pred = labels.get(idx, 'Unknown')
 
-                    # debug: show top-3 predictions
+                   
                     try:
                         topk = np.argsort(preds)[-3:][::-1]
                         tops = ", ".join([f"{labels.get(int(i),'?')}:{preds[int(i)]:.3f}" for i in topk])
@@ -362,10 +353,9 @@ def main():
                     except Exception:
                         pass
 
-                    # Update tracker probability
                     t['last_prob'] = prob
 
-                    # --- EMOTION PREDICTION and smoothing for this tracker (use same crop) ---
+                    # --- EMOTION PREDICTION 
                     if emotion_model is not None:
                         try:
                             eX = preprocess_face_for_emotion_from_crop(crop)
@@ -373,13 +363,13 @@ def main():
                             if e_preds is not None:
                                 e_idx = int(np.argmax(e_preds[0]))
                                 e_label = emotion_classes[e_idx] if (0 <= e_idx < len(emotion_classes)) else ''
-                                # maintain a short history for smoothing
+                                
                                 hist = t.get('emotion_hist', [])
                                 hist.append(e_label)
                                 if len(hist) > 5:
                                     hist = hist[-5:]
                                 t['emotion_hist'] = hist
-                                # set the tracker's visible emotion to the mode of history
+                                
                                 try:
                                     t['emotion'] = max(set(hist), key=hist.count)
                                 except Exception:
@@ -387,19 +377,17 @@ def main():
                         except Exception as e:
                             print("[WARN] emotion predict failed for tracker:", type(e).__name__, e)
 
-                    # If prediction indicates a different name with very high confidence, rename tracker
-                    # (raise threshold to avoid accidental renames)
+                    
                     RENAME_THRESH = 0.98
                     if name_pred != tname and prob >= RENAME_THRESH and name_pred != 'Unknown':
                         print(f"[DEBUG] renaming tracker {tname} -> {name_pred} (p={prob:.3f})")
                         trackers[name_pred] = trackers.pop(tname)
                         t = trackers.get(name_pred, t)
                     else:
-                        # keep same tracker
+                        
                         pass
 
 
-                    # --- EMOTION: run if available and store into tracker ---
                     if emotion_model is not None:
                         try:
                             em_in = preprocess_face_for_emotion_from_crop(crop)
@@ -418,21 +406,16 @@ def main():
                                 print("[DEBUG] emotion input has unexpected shape; skipping emotion predict for tracker")
                         except Exception as e:
                             print("[WARN] emotion predict for tracker failed:", type(e).__name__, e)
-                    # -------------------------------------------------------
-
-                    # If prediction indicates a different name with very high confidence, rename tracker
-                    # (raise threshold to avoid accidental renames)
+                    
                     RENAME_THRESH = 0.98
                     if name_pred != tname and prob >= RENAME_THRESH and name_pred != 'Unknown':
                         print(f"[DEBUG] renaming tracker {tname} -> {name_pred} (p={prob:.3f})")
                         trackers[name_pred] = trackers.pop(tname)
                         t = trackers.get(name_pred, t)
                     else:
-                        # keep same tracker
                         pass
 
 
-            # Now handle unmatched detections => run prediction and possibly create new trackers
             for det in det_items:
                 if det.get('unmatched'):
                     crop = det['crop']
@@ -449,7 +432,6 @@ def main():
                     idx = int(np.argmax(preds))
                     prob = float(preds[idx])
                     name_pred = labels.get(idx, 'Unknown')
-                    # compute emotion for new tracker if available
                     detected_emotion = ''
                     if emotion_model is not None:
                         try:
@@ -468,10 +450,8 @@ def main():
                                 print("[DEBUG] emotion input has unexpected shape for new detection; skipping emotion predict")
                         except Exception as e:
                             print("[WARN] emotion predict for new detection failed:", type(e).__name__, e)
-                    # create a new tracker only if model is sufficiently confident
                     if prob >= MIN_CONFIDENCE:
                         cx,cy,wc,hc = box_to_center(det['box'])
-                        # initial emotion
                         initial_emotion = ''
                         if emotion_model is not None:
                             try:
@@ -505,23 +485,18 @@ def main():
                             log_present(name_pred, detected_emotion)
                             pred_buffer[name_pred] = 0
 
-            # For trackers without fresh prediction this frame, reduce TTL and optionally decay pred_buffer
             for tname in list(trackers.keys()):
                 t = trackers[tname]
-                # reduce ttl if not matched this frame
-                # we set ttl earlier to full when matched; so decrement now
                 t['ttl'] = t.get('ttl', TRACKER_TTL_FRAMES) - 1
                 if t['ttl'] <= 0:
                     # remove tracker
                     del trackers[tname]
                     pred_buffer.pop(tname, None)
 
-            # Finally, draw trackers (stable boxes) and update emotion if model exists
             for tname, tinfo in list(trackers.items()):
                 box = tinfo['box']
                 prob = tinfo.get('last_prob', 1.0)
                 emotion = tinfo.get('emotion', '')
-                # if there's space, draw rectangle and persistent label from tracker (prevents flicker)
                 cv2.rectangle(display_frame, (box[0], box[1]), (box[2], box[3]), (0,255,0), 2)
                 try:
                     draw_label(display_frame, tname, prob, emotion, box)
@@ -529,11 +504,9 @@ def main():
                     cv2.putText(display_frame, f"{tname}", (box[0], box[1]-10),
                                 cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255,255,0), 2)
 
-                # also print debug line
                 print(f"[DEBUG] tracker -> name: {tname}, prob: {prob:.3f}, box: {box}, ttl: {tinfo.get('ttl')}, emotion={tinfo.get('emotion','')}, hist_len={len(tinfo.get('emotion_hist',[]))}")
 
 
-                # confirmation logic (if tracker has been seen consecutively)
                 pred_buffer[tname] = pred_buffer.get(tname, 0) + 1
                 for other in list(pred_buffer.keys()):
                     if other != tname:

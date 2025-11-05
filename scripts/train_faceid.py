@@ -1,9 +1,3 @@
-#!/usr/bin/env python3
-"""
-train_faceid.py
-Train a face-id classifier from folders: data_dir/<class>/*.jpg
-Saves a Keras .h5 model and a labels json (name -> index).
-"""
 import argparse
 import json
 import os
@@ -48,7 +42,7 @@ def main():
     labels_path = Path(args.labels)
     labels_path.parent.mkdir(parents=True, exist_ok=True)
 
-    # Image generators (with basic augment)
+    # Image generators 
     train_gen = ImageDataGenerator(
         rescale=1./255,
         rotation_range=15,
@@ -80,8 +74,7 @@ def main():
         shuffle=False
     )
 
-    # save label mapping (folder name -> index)
-    label_map = train_flow.class_indices  # name -> index
+    label_map = train_flow.class_indices  
     with open(str(labels_path), 'w') as f:
         json.dump(label_map, f, indent=2)
     print(f"[INFO] Saved labels to {labels_path}. Classes: {list(label_map.keys())}")
@@ -112,7 +105,7 @@ def main():
         verbose=1
     )
 
-    # ensure final save (in case ModelCheckpoint didn't)
+   
     model.save(str(out_path))
     print(f"[INFO] Final model saved to {out_path}")
 

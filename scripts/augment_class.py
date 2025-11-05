@@ -5,20 +5,16 @@ import numpy as np
 from pathlib import Path
 
 def augment_image(img):
-    # img: BGR numpy array
     h, w = img.shape[:2]
     out = img.copy()
 
-    # random flip
     if random.random() < 0.5:
         out = cv2.flip(out, 1)
 
-    # random rotation -10..+10 deg
     angle = random.uniform(-12, 12)
     M = cv2.getRotationMatrix2D((w/2,h/2), angle, 1.0)
     out = cv2.warpAffine(out, M, (w,h), borderMode=cv2.BORDER_REPLICATE)
 
-    # random brightness/contrast
     if random.random() < 0.7:
         alpha = random.uniform(0.9, 1.2)  # contrast
         beta = random.uniform(-15, 15)    # brightness
@@ -34,7 +30,7 @@ def augment_image(img):
         noise = np.random.randn(h, w, 3) * random.uniform(3,12)
         out = np.clip(out + noise, 0, 255).astype('uint8')
 
-    # center crop / small scale jitter (optional)
+    # center crop 
     if random.random() < 0.25:
         sx = random.uniform(0.95, 1.05)
         sy = sx

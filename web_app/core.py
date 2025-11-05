@@ -1,4 +1,3 @@
-# core.py - video capture, models init, face+emotion processing and simple tracker
 import os
 import sys
 import time
@@ -10,8 +9,6 @@ from collections import deque
 import cv2
 import numpy as np
 import pytz
-
-# tensorflow imports
 from tensorflow.keras.models import load_model
 
 THIS_FILE = os.path.abspath(__file__)
@@ -22,11 +19,9 @@ if PROJECT_ROOT not in sys.path:
 try:
     from utils import detect_faces
 except Exception:
-    # fallback stub
     def detect_faces(frame):
         return []
 
-# ------- Configurable Constants --------
 TIMEZONE = "Asia/Kolkata"
 VERBOSE = False
 
@@ -34,7 +29,7 @@ VERBOSE = False
 DEFAULT_WIDTH = 640
 DEFAULT_HEIGHT = 360
 DEFAULT_FPS = 3
-EMOTION_SKIP = 6          # run emotion model only every N frames
+EMOTION_SKIP = 6          
 IOU_MATCH_THRESH = 0.35
 TRACKER_TTL_FRAMES = 8
 SMOOTHING_ALPHA = 0.4
@@ -42,21 +37,19 @@ MIN_CONFIDENCE = 0.80
 CONFIRM_REQUIRED = 3
 JPEG_QUALITY = 60       # lower for faster encode
 
-# Model paths relative to project root
 MODELS_DIR = os.path.join(PROJECT_ROOT, "models")
 FACE_MODEL_PATH = os.path.join(MODELS_DIR, "faceid_model.h5")
 FACE_LABELS_PATH = os.path.join(MODELS_DIR, "faceid_labels.json")
 EMOTION_MODEL_PATH = os.path.join(MODELS_DIR, "emotion_model.h5")
 EMOTION_LABELS_PATH = os.path.join(MODELS_DIR, "emotion_labels.json")
 
-# --------- State / Globals ----------
+# / Globals
 _models_initted = False
 face_model = None
 labels = {}
 emotion_model = None
 emotion_classes = []
 
-# trackers: name -> dict { box, smoothed, ttl, last_prob, emotion, stable_count }
 trackers = {}
 _latest_jpeg = None
 _latest_frame_ts = None
@@ -64,13 +57,11 @@ _streaming_thread = None
 _streaming_thread_stop = threading.Event()
 _stream_lock = threading.Lock()
 
-# capture parameters
 _capture_device = 0
 _capture_fps = DEFAULT_FPS
 _capture_width = DEFAULT_WIDTH
 _capture_height = DEFAULT_HEIGHT
 
-# for attendance logging (simple)
 attendance = {}
 CSV_OUT = os.path.join(PROJECT_ROOT, "attendance_log.csv")
 EXPORTS_DIR = os.path.join(PROJECT_ROOT, "exports") 
@@ -91,18 +82,15 @@ def _load_json(path):
         return None
 
 def init_models():
-    """Load models (idempodent)."""
     global _models_initted, face_model, labels, emotion_model, emotion_classes
     if _models_initted:
         _log_debug("[core] models already initialized")
         return
     print("[core] initializing models...")
-    # face model + labels
     if os.path.exists(FACE_MODEL_PATH) and os.path.exists(FACE_LABELS_PATH):
         try:
             face_model = load_model(FACE_MODEL_PATH)
             fm = _load_json(FACE_LABELS_PATH)
-            # face_label_map: name->idx, produce inv map
             labels = {int(v): k for k, v in fm.items()}
             _log_debug("[core] face labels loaded:", labels)
         except Exception as e:
@@ -111,12 +99,10 @@ def init_models():
     else:
         print("[core] face model or labels missing:", FACE_MODEL_PATH, FACE_LABELS_PATH)
 
-    # emotion model + labels
     if os.path.exists(EMOTION_MODEL_PATH) and os.path.exists(EMOTION_LABELS_PATH):
         try:
             emotion_model = load_model(EMOTION_MODEL_PATH)
             em = _load_json(EMOTION_LABELS_PATH)
-            # convert to list by idx
             emotion_classes = [None] * len(em)
             for n, idx in em.items():
                 emotion_classes[int(idx)] = n
@@ -131,7 +117,6 @@ def init_models():
     _models_initted = True
     print("[core] models initialised.")
 
-# -------- Preprocess helpers ----------
 def preprocess_face_for_faceid_from_crop(crop_bgr):
     face_rgb = cv2.cvtColor(crop_bgr, cv2.COLOR_BGR2RGB)
     face_resized = cv2.resize(face_rgb, (160,160), interpolation=cv2.INTER_LINEAR)
@@ -145,7 +130,6 @@ def preprocess_face_for_emotion_from_crop(crop_bgr):
     arr = np.expand_dims(arr, -1)
     return np.expand_dims(arr, 0)
 
-# ---------- IoU and box helpers ----------
 def iou(boxA, boxB):
     xA = max(boxA[0], boxB[0])
     yA = max(boxA[1], boxB[1])
@@ -176,7 +160,6 @@ def center_to_box(cx,cy,w,h):
     y2 = int(cy + h/2.0)
     return (x1,y1,x2,y2)
 
-# ---------- Attendance logging ----------
 def log_present(name, emotion):
     t = _now_tz()
     if name not in attendance:
@@ -198,13 +181,11 @@ def log_present(name, emotion):
             pass
         print(f"[{t.strftime('%H:%M:%S')}] Logged attendance: {name} ({emotion})")
 
-# ---------- Capture / processing loop ----------
 def _ensure_models():
     if not _models_initted:
         init_models()
 
 def start_capture_if_needed(device=0, fps=DEFAULT_FPS, width=DEFAULT_WIDTH, height=DEFAULT_HEIGHT):
-    """Start background capture thread (idempotent)."""
     global _streaming_thread, _streaming_thread_stop, _capture_device, _capture_fps, _capture_width, _capture_height
     _ensure_models()
     if _streaming_thread and _streaming_thread.is_alive():
@@ -228,12 +209,10 @@ def stop_capture():
     _log_debug("[core] capture stopped")
 
 def get_latest_frame():
-    """Return bytes of latest JPEG or None."""
     global _latest_jpeg, _latest_frame_ts
     with _stream_lock:
         return (_latest_jpeg, _latest_frame_ts)
 
-# Internal safe predict wrappers
 def _safe_face_predict(X):
     try:
         preds = face_model.predict(X, verbose=0)
@@ -249,7 +228,6 @@ def _safe_emotion_predict(X):
         return None
 
 def _encode_jpeg(frame):
-    # Resize encode as JPEG with configured quality to reduce CPU/transfer
     params = [int(cv2.IMWRITE_JPEG_QUALITY), JPEG_QUALITY]
     ret, jpeg = cv2.imencode('.jpg', frame, params)
     if not ret:
@@ -257,12 +235,10 @@ def _encode_jpeg(frame):
     return jpeg.tobytes()
 
 def _capture_worker():
-    """Main capture loop: read frames, detect/update trackers, render overlay, store latest jpeg."""
     global _latest_jpeg, _latest_frame_ts, trackers
     cap = cv2.VideoCapture(_capture_device)
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, _capture_width)
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, _capture_height)
-    # warm-up
     time.sleep(0.4)
 
     target_delay = 1.0 / max(1, _capture_fps)
@@ -290,7 +266,6 @@ def _capture_worker():
             detections = detect_faces(frame) or []
             _log_debug(f"[DEBUG] detections: {len(detections)} frame:{frame_idx}")
 
-            # Build det_items with cropped boxes
             det_items = []
             for d in detections:
                 x,y,w,h = d.get('box', (0,0,0,0))
@@ -305,7 +280,6 @@ def _capture_worker():
                     continue
                 det_items.append({'box':(x1,y1,x2,y2), 'crop': frame[y1:y2, x1:x2]})
 
-            # Match detections -> trackers by IoU
             matched = set()
             for det in det_items:
                 best_iou = 0.0
@@ -334,7 +308,6 @@ def _capture_worker():
                 else:
                     det['unmatched'] = True
 
-            # Update matched trackers: run faceid (and optionally emotion)
             for tname in list(trackers.keys()):
                 t = trackers[tname]
                 if 'pending_crop' in t:
@@ -353,13 +326,11 @@ def _capture_worker():
                     prob = float(preds[idx])
                     name_pred = labels.get(idx, 'Unknown')
                     t['last_prob'] = prob
-                    # rename if very confident and differs (avoid flip-flop)
                     if name_pred != tname and prob >= 0.92:
                         trackers[name_pred] = trackers.pop(tname)
                         t = trackers.get(name_pred, t)
                         tname = name_pred
                         _log_debug(f"[DEBUG] renaming tracker -> {tname}")
-                    # emotion: only every EMOTION_SKIP frames and only if model present
                     if emotion_model is not None and (frame_idx % EMOTION_SKIP == 0):
                         try:
                             XE = preprocess_face_for_emotion_from_crop(crop)
@@ -372,7 +343,6 @@ def _capture_worker():
                     else:
                         t['emotion'] = t.get('emotion', '')
 
-            # Create trackers for unmatched detections with confident faceid
             for det in det_items:
                 if det.get('unmatched'):
                     crop = det['crop']
@@ -404,16 +374,13 @@ def _capture_worker():
                             pred_buffer[name_pred] = 0
                         _log_debug(f"[DEBUG] new tracker created: {name_pred} p={prob:.3f} box={det['box']}")
 
-            # Decrement TTL for trackers not matched this frame
             for tname in list(trackers.keys()):
                 t = trackers[tname]
-                # if matched we reset ttl earlier; so decrement now
                 t['ttl'] = t.get('ttl', TRACKER_TTL_FRAMES) - 1
                 if t['ttl'] <= 0:
                     del trackers[tname]
                     pred_buffer.pop(tname, None)
 
-            # Draw trackers and update confirmation buffer
             for tname, tinfo in list(trackers.items()):
                 box = tinfo['box']
                 prob = tinfo.get('last_prob', 1.0)
@@ -443,7 +410,6 @@ def _capture_worker():
                 _latest_jpeg = jpeg
                 _latest_frame_ts = time.time()
 
-            # throttle to target_fps
             elapsed = time.time() - t0
             to_sleep = target_delay - elapsed
             if to_sleep > 0:
@@ -461,7 +427,7 @@ def _capture_worker():
             _latest_jpeg = None
         print("[core.capture] worker exiting")
 
-# -------- Utility functions for flask app ----------
+# Utility functions for flask app 
 def status():
     return {
         "streaming": _streaming_thread is not None and _streaming_thread.is_alive(),
@@ -473,10 +439,6 @@ def status():
     }
 
 def export_attendance_csv(filename=None):
-    """
-    Write current attendance dict to a CSV file inside EXPORTS_DIR.
-    Returns absolute filepath (string) on success, or None on failure.
-    """
     try:
         if not os.path.exists(EXPORTS_DIR):
             os.makedirs(EXPORTS_DIR, exist_ok=True)
@@ -487,10 +449,8 @@ def export_attendance_csv(filename=None):
             safe_name = f"attendance_export_{ts}.csv"
         out_path = os.path.join(EXPORTS_DIR, safe_name)
 
-        # Write CSV manually (no heavy deps)
         with open(out_path, 'w', encoding='utf-8') as fh:
             fh.write("name,status,first_seen,emotion\n")
-            # present rows
             for name, info in attendance.items():
                 first_seen = ""
                 if isinstance(info.get('first_seen'), datetime):
@@ -515,7 +475,6 @@ def status():
         "attendance_count": len(attendance)
     }
 
-# If run as script for quick test
 if __name__ == "__main__":
     VERBOSE = True
     init_models()
