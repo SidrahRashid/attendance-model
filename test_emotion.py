@@ -1,70 +1,49 @@
+﻿# test_emotion.py - fast CPU test using Haar cascade
 import cv2
-import numpy as np
-import tensorflow as tf
-import json
 import time
+from emotion_recognition import detect_emotion
 
-# Load face detector
-face_model_path = "models/face/"
-face_net = cv2.dnn.readNetFromCaffe(
-    face_model_path + "deploy.prototxt",
-    face_model_path + "res10_300x300_ssd_iter_140000.caffemodel"
-)
+def main():
+    cap = cv2.VideoCapture(0)
+    if not cap.isOpened():
+        print("Cannot open webcam. Close other apps using camera.")
+        return
 
-# Load emotion model
-emotion_model = tf.keras.models.load_model("models/emotion_model.h5")
+    face_detector = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
+    print("Press 'q' to quit. Starting camera...")
 
-# Load labels
-with open("models/emotion_labels.json", "r") as f:
-    labels = json.load(f)
+    try:
+        while True:
+            ret, frame = cap.read()
+            if not ret:
+                print("Frame read failed, exiting.")
+                break
 
-cap = cv2.VideoCapture(0)
+            gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+            faces = face_detector.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5, minSize=(60,60))
 
-print("Press 'q' to quit. Starting camera...")
+            for (x, y, w, h) in faces:
+                face_img = frame[y:y+h, x:x+w]
+                if face_img.size == 0:
+                    continue
+                # predict emotion
+                try:
+                    emotion = detect_emotion(face_img)
+                except Exception as e:
+                    emotion = "err"
+                    print("Emotion predict error:", e)
+                cv2.putText(frame, str(emotion), (x, y-10), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255,255,255), 2)
+                cv2.rectangle(frame, (x, y), (x+w, y+h), (255,255,255), 2)
 
-frame_skip = 2
-count = 0
+            cv2.imshow("Emotion Test (Haar)", frame)
+            if cv2.waitKey(1) & 0xFF == ord('q'):
+                break
+            time.sleep(0.01)
+    except KeyboardInterrupt:
+        print("Interrupted by user")
+    finally:
+        cap.release()
+        cv2.destroyAllWindows()
 
-while True:
-    ret, frame = cap.read()
-    if not ret:
-        break
-
-    h, w = frame.shape[:2]
-
-    # Prepare face detection input
-    blob = cv2.dnn.blobFromImage(frame, 1.0, (300, 300), (104, 177, 123))
-    face_net.setInput(blob)
-    detections = face_net.forward()
-
-    # Process detection every 3 frames only (speed boost)
-    for i in range(0, detections.shape[2]):
-        confidence = detections[0, 0, i, 2]
-        if confidence > 0.6:
-            box = detections[0, 0, i, 3:7] * np.array([w, h, w, h])
-            x1, y1, x2, y2 = box.astype(int)
-
-            face = frame[y1:y2, x1:x2]
-            if face.size > 0:
-                face = cv2.cvtColor(face, cv2.COLOR_BGR2GRAY)
-                face = cv2.resize(face, (48, 48))
-                face = face.reshape(1, 48, 48, 1) / 255.0
-
-                # Predict emotion
-                if count % frame_skip == 0:  
-                    preds = emotion_model.predict(face, verbose=0)
-                    emotion = labels[str(np.argmax(preds))]
-                count += 1
-
-                # Draw on screen
-                cv2.rectangle(frame, (x1, y1), (x2, y2), (255, 255, 0), 2)
-                cv2.putText(frame, emotion, (x1, y1 - 10),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 0), 2)
-
-    cv2.imshow("Emotion Detection", frame)
-
-    if cv2.waitKey(1) & 0xFF == ord('q'):
-        break
-
-cap.release()
-cv2.destroyAllWindows()
+if __name__ == "__main__":
+    main()
