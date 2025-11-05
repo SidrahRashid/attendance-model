@@ -22,7 +22,7 @@ app = Flask(__name__)
 
 
 ATTENDANCE_START = (9, 30)   # 9:30 AM
-ATTENDANCE_END = (10, 0)     # 10:00 AM
+ATTENDANCE_END = (10, 00)     # 10:00 AM
 TIMEZONE = "Asia/Kolkata"    
 
 
